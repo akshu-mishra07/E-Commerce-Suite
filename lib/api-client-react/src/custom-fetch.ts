@@ -358,6 +358,14 @@ export async function customFetch<T = unknown>(
     }
   }
 
+  // E-commerce auth fallback
+  if (!headers.has("authorization") && typeof localStorage !== "undefined") {
+    const token = localStorage.getItem("ecommerce_token");
+    if (token) {
+      headers.set("authorization", `Bearer ${token}`);
+    }
+  }
+
   const requestInfo = { method, url: resolveUrl(input) };
 
   const response = await fetch(input, { ...init, method, headers });
