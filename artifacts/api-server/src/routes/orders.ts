@@ -29,6 +29,7 @@ async function buildOrder(orderId: number) {
     id: order.order.id,
     userId: order.order.userId,
     userName: order.user?.name ?? "",
+    userEmail: order.user?.email ?? "",
     status: order.order.status,
     paymentStatus: order.order.paymentStatus,
     paymentMethod: order.order.paymentMethod,
@@ -37,6 +38,10 @@ async function buildOrder(orderId: number) {
     razorpayOrderId: order.order.razorpayOrderId,
     couponCode: order.order.couponCode ?? null,
     discount: order.order.discount ? Number(order.order.discount) : 0,
+    trackingNumber: order.order.trackingNumber ?? null,
+    trackingCarrier: order.order.trackingCarrier ?? null,
+    estimatedDelivery: order.order.estimatedDelivery?.toISOString() ?? null,
+    trackingEvents: (order.order.trackingEvents as any[]) ?? [],
     items: items.map((i) => ({
       id: i.id,
       productId: i.productId,
@@ -175,6 +180,45 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
   if (req.user!.role !== "admin" && order.userId !== req.user!.id) { res.status(403).json({ error: "Forbidden" }); return; }
 
   res.json(order);
+});
+
+router.patch("/orders/:id/tracking", requireAdmin, async (req, res): Promise<void> => {
+  const orderId = Number(req.params.id);
+  if (isNaN(orderId)) { res.status(400).json({ error: "Invalid order ID" }); return; }
+
+  const { trackingNumber, trackingCarrier, estimatedDelivery, eventStatus, eventLocation, eventDescription } = req.body;
+
+  const [existing] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
+  if (!existing) { res.status(404).json({ error: "Order not found" }); return; }
+
+  const currentEvents: any[] = (existing.trackingEvents as any[]) ?? [];
+  const newEvents = [...currentEvents];
+
+  if (eventStatus && eventDescription) {
+    newEvents.push({
+      timestamp: new Date().toISOString(),
+      status: eventStatus,
+      location: eventLocation ?? "",
+      description: eventDescription,
+    });
+  }
+
+  const updates: Record<string, any> = {};
+  if (trackingNumber !== undefined) updates.trackingNumber = trackingNumber;
+  if (trackingCarrier !== undefined) updates.trackingCarrier = trackingCarrier;
+  if (estimatedDelivery !== undefined) updates.estimatedDelivery = estimatedDelivery ? new Date(estimatedDelivery) : null;
+  updates.trackingEvents = newEvents;
+
+  await db.update(ordersTable).set(updates).where(eq(ordersTable.id, orderId));
+
+  // Notify user
+  const msg = trackingNumber
+    ? `Your order #${orderId} has a tracking number: ${trackingNumber}${trackingCarrier ? ` via ${trackingCarrier}` : ""}.`
+    : `Your order #${orderId} has a new tracking update.`;
+  await createNotification(existing.userId, "shipping", "Tracking Update", msg, `/orders/${orderId}`);
+
+  const fullOrder = await buildOrder(orderId);
+  res.json(fullOrder);
 });
 
 router.patch("/orders/:id/status", requireAdmin, async (req, res): Promise<void> => {

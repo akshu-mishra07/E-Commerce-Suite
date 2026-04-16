@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, reviewsTable, productsTable, usersTable } from "@workspace/db";
 import { eq, and, desc, avg, count, sql } from "drizzle-orm";
-import { requireAuth } from "../lib/auth";
+import { requireAuth, requireAdmin } from "../lib/auth";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -49,6 +49,41 @@ router.get("/reviews/product/:id", async (req, res): Promise<void> => {
       count: Number(ratingStats[0]?.count ?? 0),
       distribution: distribution.reduce((acc, d) => { acc[d.rating] = Number(d.count); return acc; }, {} as Record<number, number>),
     },
+  });
+});
+
+router.get("/admin/reviews", requireAdmin, async (req, res): Promise<void> => {
+  const page = Number(req.query.page ?? 1);
+  const limit = Number(req.query.limit ?? 30);
+  const offset = (page - 1) * limit;
+
+  const reviews = await db
+    .select({
+      id: reviewsTable.id,
+      productId: reviewsTable.productId,
+      productName: productsTable.name,
+      userId: reviewsTable.userId,
+      userName: usersTable.name,
+      rating: reviewsTable.rating,
+      title: reviewsTable.title,
+      body: reviewsTable.body,
+      verified: reviewsTable.verified,
+      helpful: reviewsTable.helpful,
+      createdAt: reviewsTable.createdAt,
+    })
+    .from(reviewsTable)
+    .innerJoin(usersTable, eq(reviewsTable.userId, usersTable.id))
+    .innerJoin(productsTable, eq(reviewsTable.productId, productsTable.id))
+    .orderBy(desc(reviewsTable.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  const [totRow] = await db.select({ total: count() }).from(reviewsTable);
+
+  res.json({
+    reviews: reviews.map(r => ({ ...r, createdAt: r.createdAt.toISOString() })),
+    total: Number(totRow?.total ?? 0),
+    page, limit,
   });
 });
 

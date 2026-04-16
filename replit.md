@@ -43,16 +43,20 @@ lib/db/                 — Drizzle ORM schema + database client
 
 ### Admin Features
 - **Dashboard**: Revenue/orders/users stats, **revenue time-series area chart** (7d/14d/30d/90d), top products bar chart, sales by category pie chart, recent orders
+- **Orders Management**: View all orders with tracking column, filter by status/search, quick status update, **Manage** button per order
+- **Order Detail** (`/admin/orders/:id`): Full order view with customer info, items, payment details; **Tracking & Shipping tab** — set tracking number, carrier, estimated delivery; add tracking events with status/location/description; live timeline preview
 - **Coupons Management**: Create/activate/deactivate/delete coupons (percent or fixed discount)
 - **Returns Management**: Review and update return request statuses with admin notes
+- **Reviews Management** (`/admin/reviews`): List all reviews with star ratings, product/user info; verify reviews; delete reviews; filter by rating, search
 - **Products CRUD**: Add/edit/delete products with images, pricing, categories
 - **Categories CRUD**: Manage product categories
-- **Orders Management**: View all orders, update status
 - **Users Management**: View and manage user accounts
 
 ## Database Schema
 
 Tables: `users`, `categories`, `products`, `orders`, `order_items`, `cart_items`, `reviews`, `wishlists`, `wishlist_items`, `coupons`, `coupon_uses`, `notifications`, `returns`
+
+**Orders table tracking fields**: `tracking_number`, `tracking_carrier`, `estimated_delivery` (timestamp), `tracking_events` (JSONB array of `{timestamp, status, location, description}`)
 
 ## API Utility
 

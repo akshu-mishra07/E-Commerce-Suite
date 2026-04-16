@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Percent,
   RotateCcw,
+  Star,
 } from "lucide-react";
 
 const navItems = [
@@ -19,6 +20,7 @@ const navItems = [
   { href: "/admin/categories", label: "Categories", icon: Tag },
   { href: "/admin/coupons", label: "Coupons", icon: Percent },
   { href: "/admin/returns", label: "Returns", icon: RotateCcw },
+  { href: "/admin/reviews", label: "Reviews", icon: Star },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

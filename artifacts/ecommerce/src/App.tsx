@@ -29,6 +29,8 @@ import AdminUsers from "@/pages/admin/AdminUsers";
 import AdminCategories from "@/pages/admin/AdminCategories";
 import AdminCoupons from "@/pages/admin/AdminCoupons";
 import AdminReturns from "@/pages/admin/AdminReturns";
+import AdminOrderDetail from "@/pages/admin/AdminOrderDetail";
+import AdminReviews from "@/pages/admin/AdminReviews";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -81,6 +83,11 @@ function Router() {
           <AdminLayout><AdminProducts /></AdminLayout>
         </ProtectedRoute>
       </Route>
+      <Route path="/admin/orders/:id">
+        <ProtectedRoute adminOnly>
+          <AdminLayout><AdminOrderDetail /></AdminLayout>
+        </ProtectedRoute>
+      </Route>
       <Route path="/admin/orders">
         <ProtectedRoute adminOnly>
           <AdminLayout><AdminOrders /></AdminLayout>
@@ -104,6 +111,11 @@ function Router() {
       <Route path="/admin/returns">
         <ProtectedRoute adminOnly>
           <AdminLayout><AdminReturns /></AdminLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/admin/reviews">
+        <ProtectedRoute adminOnly>
+          <AdminLayout><AdminReviews /></AdminLayout>
         </ProtectedRoute>
       </Route>
 
