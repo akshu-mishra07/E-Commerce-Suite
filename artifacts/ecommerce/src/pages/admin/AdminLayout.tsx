@@ -7,6 +7,8 @@ import {
   Users,
   Tag,
   ChevronRight,
+  Percent,
+  RotateCcw,
 } from "lucide-react";
 
 const navItems = [
@@ -15,6 +17,8 @@ const navItems = [
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/categories", label: "Categories", icon: Tag },
+  { href: "/admin/coupons", label: "Coupons", icon: Percent },
+  { href: "/admin/returns", label: "Returns", icon: RotateCcw },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

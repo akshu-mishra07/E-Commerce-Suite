@@ -9,4 +9,5 @@
 export interface CreateOrderBody {
   shippingAddress: string;
   paymentMethod: string;
+  couponCode?: string;
 }

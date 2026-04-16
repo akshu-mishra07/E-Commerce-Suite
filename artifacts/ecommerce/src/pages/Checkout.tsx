@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -17,8 +18,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Package } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Package, Tag, X } from "lucide-react";
 import { toast } from "sonner";
+import { api } from "@/lib/api";
 
 const schema = z.object({
   name: z.string().min(2, "Name is required"),
@@ -52,6 +55,9 @@ function loadRazorpayScript(): Promise<boolean> {
 export default function Checkout() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number; description: string } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
 
   const { data: cart, isLoading } = useGetCart();
   const createOrder = useCreateOrder();
@@ -60,27 +66,36 @@ export default function Checkout() {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: "",
-      address: "",
-      city: "",
-      state: "",
-      pincode: "",
-      phone: "",
-      paymentMethod: "razorpay",
-    },
+    defaultValues: { name: "", address: "", city: "", state: "", pincode: "", phone: "", paymentMethod: "razorpay" },
   });
 
-  const onSubmit = async (data: FormValues) => {
-    if (!cart || cart.items.length === 0) {
-      toast.error("Your cart is empty");
-      return;
+  const applyCoupon = async () => {
+    if (!couponCode.trim()) return;
+    setCouponLoading(true);
+    try {
+      const subtotal = cart?.totalAmount ?? 0;
+      const result = await api.post<{ valid: boolean; coupon: { code: string; description: string }; discount: number }>("/coupons/validate", {
+        code: couponCode.toUpperCase(),
+        amount: subtotal,
+      });
+      setAppliedCoupon({ code: result.coupon.code, discount: result.discount, description: result.coupon.description });
+      toast.success(`Coupon applied! You save ₹${result.discount.toLocaleString("en-IN")}`);
+    } catch (e: any) {
+      toast.error(e?.data?.error ?? "Invalid coupon");
+    } finally {
+      setCouponLoading(false);
     }
+  };
+
+  const removeCoupon = () => { setAppliedCoupon(null); setCouponCode(""); };
+
+  const onSubmit = async (data: FormValues) => {
+    if (!cart || cart.items.length === 0) { toast.error("Your cart is empty"); return; }
 
     const shippingAddress = `${data.name}, ${data.address}, ${data.city}, ${data.state} - ${data.pincode}, Phone: ${data.phone}`;
 
     createOrder.mutate(
-      { data: { shippingAddress, paymentMethod: data.paymentMethod } },
+      { data: { shippingAddress, paymentMethod: data.paymentMethod, couponCode: appliedCoupon?.code } },
       {
         onSuccess: async (order) => {
           if (data.paymentMethod === "cod") {
@@ -90,22 +105,13 @@ export default function Checkout() {
             return;
           }
 
-          // Razorpay flow
           createPaymentOrder.mutate(
             { data: { orderId: order.id, amount: order.totalAmount } },
             {
               onSuccess: async (paymentData) => {
                 if (paymentData.keyId === "demo_key") {
-                  // Demo mode: simulate payment
                   verifyPayment.mutate(
-                    {
-                      data: {
-                        razorpayOrderId: paymentData.razorpayOrderId,
-                        razorpayPaymentId: `pay_demo_${Date.now()}`,
-                        razorpaySignature: "demo_signature",
-                        orderId: order.id,
-                      },
-                    },
+                    { data: { razorpayOrderId: paymentData.razorpayOrderId, razorpayPaymentId: `pay_demo_${Date.now()}`, razorpaySignature: "demo_signature", orderId: order.id } },
                     {
                       onSuccess: () => {
                         queryClient.invalidateQueries({ queryKey: getGetCartQueryKey() });
@@ -118,34 +124,16 @@ export default function Checkout() {
                 }
 
                 const loaded = await loadRazorpayScript();
-                if (!loaded) {
-                  toast.error("Failed to load payment gateway");
-                  return;
-                }
+                if (!loaded) { toast.error("Failed to load payment gateway"); return; }
 
                 const razorpayInstance = new window.Razorpay({
-                  key: paymentData.keyId,
-                  amount: paymentData.amount,
-                  currency: paymentData.currency,
-                  name: "ShopEase",
-                  description: `Order #${order.id}`,
-                  order_id: paymentData.razorpayOrderId,
+                  key: paymentData.keyId, amount: paymentData.amount, currency: paymentData.currency,
+                  name: "ShopEase", description: `Order #${order.id}`, order_id: paymentData.razorpayOrderId,
                   handler: (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
                     verifyPayment.mutate(
+                      { data: { razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature, orderId: order.id } },
                       {
-                        data: {
-                          razorpayOrderId: response.razorpay_order_id,
-                          razorpayPaymentId: response.razorpay_payment_id,
-                          razorpaySignature: response.razorpay_signature,
-                          orderId: order.id,
-                        },
-                      },
-                      {
-                        onSuccess: () => {
-                          queryClient.invalidateQueries({ queryKey: getGetCartQueryKey() });
-                          toast.success("Payment verified! Order confirmed.");
-                          setLocation(`/orders/${order.id}`);
-                        },
+                        onSuccess: () => { queryClient.invalidateQueries({ queryKey: getGetCartQueryKey() }); toast.success("Payment verified! Order confirmed."); setLocation(`/orders/${order.id}`); },
                         onError: () => toast.error("Payment verification failed"),
                       }
                     );
@@ -167,25 +155,25 @@ export default function Checkout() {
     );
   };
 
-  if (isLoading) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-8">
-        <Skeleton className="h-8 w-48 mb-8" />
-        <Skeleton className="h-96 rounded-xl" />
-      </div>
-    );
-  }
+  if (isLoading) return (
+    <div className="max-w-3xl mx-auto px-4 py-8">
+      <Skeleton className="h-8 w-48 mb-8" />
+      <Skeleton className="h-96 rounded-xl" />
+    </div>
+  );
 
-  if (!cart || cart.items.length === 0) {
-    return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center">
-        <Package className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
-        <h2 className="text-2xl font-bold mb-2">Your cart is empty</h2>
-        <Button onClick={() => setLocation("/products")} data-testid="btn-browse">Browse Products</Button>
-      </div>
-    );
-  }
+  if (!cart || cart.items.length === 0) return (
+    <div className="max-w-2xl mx-auto px-4 py-20 text-center">
+      <Package className="w-16 h-16 mx-auto text-muted-foreground mb-4" />
+      <h2 className="text-2xl font-bold mb-2">Your cart is empty</h2>
+      <Button onClick={() => setLocation("/products")} data-testid="btn-browse">Browse Products</Button>
+    </div>
+  );
 
+  const subtotal = cart.totalAmount;
+  const shipping = subtotal >= 999 ? 0 : 99;
+  const discount = appliedCoupon?.discount ?? 0;
+  const total = Math.max(0, subtotal + shipping - discount);
   const isPending = createOrder.isPending || createPaymentOrder.isPending || verifyPayment.isPending;
 
   return (
@@ -193,7 +181,6 @@ export default function Checkout() {
       <h1 className="text-3xl font-bold mb-8" data-testid="page-title-checkout">Checkout</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Form */}
         <div className="lg:col-span-2">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
@@ -280,11 +267,10 @@ export default function Checkout() {
           </Form>
         </div>
 
-        {/* Order Summary */}
         <div>
-          <div className="bg-card border border-card-border rounded-xl p-6 sticky top-24">
-            <h2 className="font-bold text-lg mb-4">Order Summary</h2>
-            <div className="space-y-3 mb-4">
+          <div className="bg-card border border-card-border rounded-xl p-6 sticky top-24 space-y-4">
+            <h2 className="font-bold text-lg">Order Summary</h2>
+            <div className="space-y-3">
               {cart.items.map((item) => (
                 <div key={item.id} className="flex justify-between text-sm" data-testid={`summary-item-${item.id}`}>
                   <span className="text-muted-foreground truncate flex-1">{item.productName} x{item.quantity}</span>
@@ -292,19 +278,56 @@ export default function Checkout() {
                 </div>
               ))}
             </div>
+
             <div className="border-t border-border pt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span>&#8377;{cart.totalAmount.toLocaleString("en-IN")}</span>
+                <span>&#8377;{subtotal.toLocaleString("en-IN")}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Shipping</span>
-                <span className="text-green-600">{cart.totalAmount >= 999 ? "Free" : "₹99"}</span>
+                <span className={shipping === 0 ? "text-green-600" : ""}>{shipping === 0 ? "Free" : `₹${shipping}`}</span>
               </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-green-600">
+                  <span className="flex items-center gap-1"><Tag className="w-3.5 h-3.5" />{appliedCoupon?.code}</span>
+                  <span>-₹{discount.toLocaleString("en-IN")}</span>
+                </div>
+              )}
               <div className="flex justify-between font-bold text-base pt-2 border-t border-border">
                 <span>Total</span>
-                <span data-testid="text-checkout-total">&#8377;{(cart.totalAmount + (cart.totalAmount < 999 ? 99 : 0)).toLocaleString("en-IN")}</span>
+                <span data-testid="text-checkout-total">&#8377;{total.toLocaleString("en-IN")}</span>
               </div>
+            </div>
+
+            {/* Coupon */}
+            <div className="border-t border-border pt-4">
+              <p className="text-sm font-medium mb-2">Coupon Code</p>
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                  <div>
+                    <p className="text-sm font-semibold text-green-700">{appliedCoupon.code}</p>
+                    <p className="text-xs text-green-600">-₹{appliedCoupon.discount.toLocaleString("en-IN")}</p>
+                  </div>
+                  <button onClick={removeCoupon} className="text-muted-foreground hover:text-destructive">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Enter coupon"
+                    value={couponCode}
+                    onChange={e => setCouponCode(e.target.value.toUpperCase())}
+                    onKeyDown={e => e.key === "Enter" && applyCoupon()}
+                    className="text-sm"
+                    data-testid="input-coupon"
+                  />
+                  <Button variant="outline" size="sm" onClick={applyCoupon} disabled={couponLoading || !couponCode.trim()} data-testid="btn-apply-coupon">
+                    {couponLoading ? "..." : "Apply"}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </div>

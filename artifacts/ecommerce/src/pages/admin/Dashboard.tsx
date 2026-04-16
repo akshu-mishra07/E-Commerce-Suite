@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation } from "wouter";
 import {
   useGetDashboardSummary,
@@ -5,11 +6,14 @@ import {
   useGetTopProducts,
   useGetSalesByCategory,
 } from "@workspace/api-client-react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   BarChart,
   Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -18,8 +22,10 @@ import {
   Pie,
   Cell,
   Legend,
+  CartesianGrid,
 } from "recharts";
 import { DollarSign, ShoppingBag, Package, Users, Clock, CheckCircle2, TrendingUp, Award } from "lucide-react";
+import { api } from "@/lib/api";
 
 const COLORS = ["#2563eb", "#7c3aed", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4"];
 
@@ -31,12 +37,24 @@ const statusColor: Record<string, string> = {
   cancelled: "text-red-600 bg-red-50",
 };
 
+interface TimeSeriesPoint {
+  date: string;
+  revenue: number;
+  orders: number;
+  label: string;
+}
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
+  const [tsDays, setTsDays] = useState(30);
   const { data: summary, isLoading: loadingSummary } = useGetDashboardSummary();
   const { data: recentOrders, isLoading: loadingOrders } = useGetRecentOrders();
   const { data: topProducts } = useGetTopProducts();
   const { data: salesByCategory } = useGetSalesByCategory();
+  const { data: timeSeries = [] } = useQuery<TimeSeriesPoint[]>({
+    queryKey: ["revenue-timeseries", tsDays],
+    queryFn: () => api.get(`/dashboard/revenue-timeseries?days=${tsDays}`),
+  });
 
   const stats = summary ? [
     { label: "Total Revenue", value: `₹${summary.totalRevenue.toLocaleString("en-IN")}`, icon: DollarSign, color: "text-primary bg-primary/10" },
@@ -81,6 +99,49 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {/* Revenue Time-Series Chart */}
+      <Card className="shadow-xs">
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-base">Revenue Over Time</CardTitle>
+          <div className="flex gap-1.5">
+            {[7, 14, 30, 90].map(d => (
+              <button
+                key={d}
+                onClick={() => setTsDays(d)}
+                className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-colors ${tsDays === d ? "bg-primary text-white" : "bg-muted hover:bg-muted/80"}`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {timeSeries.length > 0 ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <AreaChart data={timeSeries} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563eb" stopOpacity={0.25} />
+                    <stop offset="95%" stopColor="#2563eb" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="label" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} interval={Math.ceil(timeSeries.length / 8)} />
+                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v: number) => v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` : `₹${v}`} />
+                <Tooltip
+                  formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Revenue"]}
+                  labelFormatter={(l: string) => l}
+                  contentStyle={{ borderRadius: "8px", border: "1px solid #e2e8f0", fontSize: 12 }}
+                />
+                <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={2} fill="url(#revenueGrad)" dot={false} activeDot={{ r: 4 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-[240px] flex items-center justify-center text-muted-foreground text-sm">No revenue data for this period</div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Products */}
@@ -113,15 +174,7 @@ export default function AdminDashboard() {
             {salesByCategory && salesByCategory.length > 0 ? (
               <ResponsiveContainer width="100%" height={220}>
                 <PieChart>
-                  <Pie
-                    data={salesByCategory}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={80}
-                    dataKey="totalSales"
-                    nameKey="categoryName"
-                  >
+                  <Pie data={salesByCategory} cx="50%" cy="50%" innerRadius={50} outerRadius={80} dataKey="totalSales" nameKey="categoryName">
                     {salesByCategory.map((_, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}

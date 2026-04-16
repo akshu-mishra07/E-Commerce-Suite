@@ -16,11 +16,19 @@ import Cart from "@/pages/Cart";
 import Checkout from "@/pages/Checkout";
 import Orders from "@/pages/Orders";
 import OrderDetail from "@/pages/OrderDetail";
+import Wishlist from "@/pages/Wishlist";
+import Compare from "@/pages/Compare";
+import Deals from "@/pages/Deals";
+import Profile from "@/pages/Profile";
+import Returns from "@/pages/Returns";
+
 import AdminDashboard from "@/pages/admin/Dashboard";
 import AdminProducts from "@/pages/admin/AdminProducts";
 import AdminOrders from "@/pages/admin/AdminOrders";
 import AdminUsers from "@/pages/admin/AdminUsers";
 import AdminCategories from "@/pages/admin/AdminCategories";
+import AdminCoupons from "@/pages/admin/AdminCoupons";
+import AdminReturns from "@/pages/admin/AdminReturns";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -32,8 +40,6 @@ const queryClient = new QueryClient({
   },
 });
 
-const ADMIN_PATHS = ["/admin", "/admin/products", "/admin/orders", "/admin/users", "/admin/categories"];
-
 function Router() {
   return (
     <Switch>
@@ -43,6 +49,8 @@ function Router() {
       <Route path="/products" component={Products} />
       <Route path="/products/:id" component={ProductDetail} />
       <Route path="/cart" component={Cart} />
+      <Route path="/deals" component={Deals} />
+      <Route path="/compare" component={Compare} />
       <Route path="/checkout">
         <ProtectedRoute><Checkout /></ProtectedRoute>
       </Route>
@@ -51,6 +59,15 @@ function Router() {
       </Route>
       <Route path="/orders/:id">
         <ProtectedRoute><OrderDetail /></ProtectedRoute>
+      </Route>
+      <Route path="/wishlist">
+        <ProtectedRoute><Wishlist /></ProtectedRoute>
+      </Route>
+      <Route path="/profile">
+        <ProtectedRoute><Profile /></ProtectedRoute>
+      </Route>
+      <Route path="/returns">
+        <ProtectedRoute><Returns /></ProtectedRoute>
       </Route>
 
       {/* Admin Routes */}
@@ -77,6 +94,16 @@ function Router() {
       <Route path="/admin/categories">
         <ProtectedRoute adminOnly>
           <AdminLayout><AdminCategories /></AdminLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/admin/coupons">
+        <ProtectedRoute adminOnly>
+          <AdminLayout><AdminCoupons /></AdminLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/admin/returns">
+        <ProtectedRoute adminOnly>
+          <AdminLayout><AdminReturns /></AdminLayout>
         </ProtectedRoute>
       </Route>
 

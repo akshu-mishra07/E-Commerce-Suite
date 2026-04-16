@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, ordersTable, orderItemsTable, productsTable, usersTable, categoriesTable } from "@workspace/db";
-import { eq, sql, desc, gte } from "drizzle-orm";
+import { eq, sql, desc, gte, and } from "drizzle-orm";
 import { requireAdmin } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -138,6 +138,36 @@ router.get("/dashboard/sales-by-category", requireAdmin, async (_req, res): Prom
   ];
 
   res.json(allSales);
+});
+
+router.get("/dashboard/revenue-timeseries", requireAdmin, async (req, res): Promise<void> => {
+  const days = Number(req.query.days ?? 30);
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+
+  const rows = await db
+    .select({
+      date: sql<string>`DATE(created_at AT TIME ZONE 'Asia/Kolkata')::text`,
+      revenue: sql<number>`coalesce(sum(total_amount::numeric), 0)::float`,
+      orders: sql<number>`count(*)::int`,
+    })
+    .from(ordersTable)
+    .where(gte(ordersTable.createdAt, startDate))
+    .groupBy(sql`DATE(created_at AT TIME ZONE 'Asia/Kolkata')`)
+    .orderBy(sql`DATE(created_at AT TIME ZONE 'Asia/Kolkata')`);
+
+  // Fill missing dates with zero
+  const dataMap = new Map(rows.map(r => [r.date, { revenue: r.revenue, orders: r.orders }]));
+  const result = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateKey = d.toISOString().slice(0, 10);
+    const entry = dataMap.get(dateKey);
+    result.push({ date: dateKey, revenue: entry?.revenue ?? 0, orders: entry?.orders ?? 0, label: d.toLocaleDateString("en-IN", { month: "short", day: "numeric" }) });
+  }
+
+  res.json(result);
 });
 
 export default router;

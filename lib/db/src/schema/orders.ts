@@ -14,6 +14,8 @@ export const ordersTable = pgTable("orders", {
   shippingAddress: text("shipping_address").notNull(),
   razorpayOrderId: text("razorpay_order_id"),
   razorpayPaymentId: text("razorpay_payment_id"),
+  couponCode: text("coupon_code"),
+  discount: numeric("discount", { precision: 10, scale: 2 }).notNull().default("0"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
